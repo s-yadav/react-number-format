@@ -532,6 +532,18 @@ export function useNumericFormat<BaseType = InputAttributes>(
     const typedRange = findChangeRange(lastValue, currentValue);
     const { to } = typedRange;
 
+    // A typed minus moved to the leading sign is not a caret anchor.
+    if (
+      curChar === '-' &&
+      newChar === '-' &&
+      formattedValueIndex === 0 &&
+      currentValueIndex > 0 &&
+      currentValueIndex === to.start &&
+      to.end === to.start + 1
+    ) {
+      return false;
+    }
+
     // handle corner case where if we user types a decimal separator with fixedDecimalScale
     // and pass back float value the cursor jumps. #851
     const getDecimalSeparatorIndex = (value: string) => {

@@ -562,6 +562,33 @@ describe('Test keypress and caret position changes', () => {
     });
   });
 
+  it.each([
+    ['', 'kg', '5', 1, '-5kg', 2, '1', '-51kg', '-51'],
+    ['$', ' USD', '12', 3, '-$12 USD', 4, '3', '-$123 USD', '-123'],
+  ])(
+    'keeps the caret after the digits when typing a minus with prefix %j and suffix %j',
+    async (prefix, suffix, initial, position, negative, caret, digit, expected, value) => {
+      const onValueChange = vi.fn();
+      const { input, user } = await render(
+        <NumericFormat
+          prefix={prefix}
+          suffix={suffix}
+          defaultValue={initial}
+          valueIsNumericString
+          onValueChange={onValueChange}
+        />,
+      );
+
+      await simulateKeyInput(user, input, '-', position);
+      expect(input).toHaveValue(negative);
+      expect(input.selectionStart).toBe(caret);
+
+      await simulateKeyInput(user, input, digit, input.selectionStart);
+      expect(input).toHaveValue(expected);
+      expect(onValueChange.mock.lastCall[0].value).toBe(value);
+    },
+  );
+
   describe('Test arrow keys', () => {
     it('should keep caret position between the prefix and suffix', async () => {
       const { input, user } = await render(
