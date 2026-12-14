@@ -83,6 +83,18 @@ describe('NumberFormat as text', () => {
     expect(span.textContent).toEqual('4111.36');
   });
 
+  it.each([
+    [{ value: 2.825 }, '2.83'],
+    [{ value: -1.005 }, '-1.00'],
+    [{ value: 0.175 }, '0.17'],
+    [{ defaultValue: 99.995 }, '100.00'],
+    [{ value: '9007199254740993.999' }, '9007199254740994.00'],
+  ])('should round %o to two decimal places (#415)', (props, expected) => {
+    render(<NumericFormat {...props} displayType="text" decimalScale={2} />);
+
+    expect(screen.getByText(expected)).toBeVisible();
+  });
+
   it('should add zeros if fixedDecimalScale is provided', () => {
     const { rerender } = render(
       <NumericFormat

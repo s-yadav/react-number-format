@@ -11,7 +11,6 @@ import {
   isNil,
   roundToPrecision,
   setCaretPosition,
-  toNumericString,
   charIsNumber,
   isNotValidValue,
   findChangeRange,
@@ -384,10 +383,6 @@ export function useNumericFormat<BaseType = InputAttributes>(
 
   const roundIncomingValueToPrecision = (value: string | number | null | undefined) => {
     if (isNotValidValue(value)) return value;
-
-    if (typeof value === 'number') {
-      value = toNumericString(value);
-    }
 
     /**
      * only round numeric or float string values coming through props,

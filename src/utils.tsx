@@ -181,15 +181,22 @@ export function toNumericString(num: string | number) {
 }
 
 /**
- * This method is required to round prop value to given scale.
- * Not used .round or .fixedTo because that will break with big numbers
+ * Round prop values to the given scale without losing precision in long numeric strings.
  */
-export function roundToPrecision(numStr: string, scale: number, fixedDecimalScale: boolean) {
+export function roundToPrecision(num: string | number, scale: number, fixedDecimalScale: boolean) {
+  const numStr = typeof num === 'number' ? toNumericString(num) : num;
+
   //if number is empty don't do anything return empty string
   if (['', '-'].indexOf(numStr) !== -1) return numStr;
 
   const shouldHaveDecimalSeparator = (numStr.indexOf('.') !== -1 || fixedDecimalScale) && scale;
   const { beforeDecimal, afterDecimal, hasNegation } = splitDecimal(numStr);
+
+  // Parsing just the fractional part can change which way a number rounds.
+  if (typeof num === 'number' && afterDecimal.length > scale) {
+    return num.toFixed(scale);
+  }
+
   const floatValue = parseFloat(`0.${afterDecimal || '0'}`);
   const floatValueStr =
     afterDecimal.length <= scale ? `0.${afterDecimal}` : floatValue.toFixed(scale);
