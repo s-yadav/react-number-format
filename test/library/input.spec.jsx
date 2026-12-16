@@ -345,6 +345,45 @@ describe('NumberFormat as input', () => {
     expect(input).toHaveValue('  /  /    ');
   });
 
+  it.each([undefined, null])(
+    'should only report changes after mounting an empty pattern with value %s',
+    async (value) => {
+      const onValueChange = vi.fn();
+      const { input, rerender, user } = await render(
+        <PatternFormat
+          allowEmptyFormatting
+          format="##/##"
+          onValueChange={onValueChange}
+          value={value}
+        />,
+      );
+
+      expect(input).toHaveValue('  /  ');
+      expect(onValueChange).not.toHaveBeenCalled();
+
+      await simulateKeyInput(user, input, '1', 0);
+      expect(onValueChange).toHaveBeenCalledTimes(1);
+      expect(onValueChange).toHaveBeenLastCalledWith(
+        { formattedValue: '1 /  ', value: '1', floatValue: 1 },
+        expect.objectContaining({ source: 'event' }),
+      );
+
+      rerender(
+        <PatternFormat
+          allowEmptyFormatting
+          format="##-##"
+          onValueChange={onValueChange}
+          value={value}
+        />,
+      );
+      expect(onValueChange).toHaveBeenCalledTimes(2);
+      expect(onValueChange).toHaveBeenLastCalledWith(
+        { formattedValue: '1 -  ', value: '1', floatValue: 1 },
+        { event: undefined, source: 'prop' },
+      );
+    },
+  );
+
   it('should not convert empty string to 0 if valueIsNumericString is true', async () => {
     const { input } = await render(
       <NumericFormat valueIsNumericString={true} value={''} decimalScale={2} />,
