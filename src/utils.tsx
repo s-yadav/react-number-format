@@ -494,7 +494,10 @@ export function useInternalValues(
   );
 
   const [values, setValues] = useState<Values>(() => {
-    return getValues(isNil(value) ? defaultValue : value, valueIsNumericString);
+    const initialValue = isNil(value) ? defaultValue : value;
+    return isNil(initialValue)
+      ? getValues('', true)
+      : getValues(initialValue, valueIsNumericString);
   });
 
   const _onValueChange: typeof onValueChange = usePersistentCallback((newValues, sourceInfo) => {
