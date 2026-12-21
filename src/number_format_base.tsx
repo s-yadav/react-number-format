@@ -88,8 +88,12 @@ export default function NumberFormatBase<BaseType = InputAttributes>(
     setMounted(true);
 
     return () => {
-      clearTimeout(timeout.current.setCaretTimeout as unknown as Timeout);
-      clearTimeout(timeout.current.focusTimeout as unknown as Timeout);
+      if (timeout.current.setCaretTimeout) {
+        clearTimeout(timeout.current.setCaretTimeout as unknown as Timeout);
+      }
+      if (timeout.current.focusTimeout) {
+        clearTimeout(timeout.current.focusTimeout as unknown as Timeout);
+      }
     };
   }, []);
 

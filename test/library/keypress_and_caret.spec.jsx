@@ -704,6 +704,16 @@ describe('Test keypress and caret position changes', () => {
       vi.useRealTimers();
     });
 
+    it('should not call clearTimeout on unmount when no timer was set', async () => {
+      const { unmount } = await render(<NumericFormat />);
+      const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+
+      unmount();
+
+      expect(clearTimeoutSpy).not.toHaveBeenCalled();
+      clearTimeoutSpy.mockRestore();
+    });
+
     it('should correct wrong caret positon on focus when allowEmptyFormatting is set', async () => {
       const { input, user } = await render(
         <PatternFormat
