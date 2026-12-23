@@ -435,6 +435,14 @@ describe('Test NumberFormat as input with numeric format options', () => {
     expect(input).toHaveValue('1,235');
   });
 
+  it('should not show -0 when a negative value rounds to zero', async () => {
+    const { input, rerender } = await render(<NumericFormat decimalScale={0} value={-0.11} />);
+    expect(input).toHaveValue('0');
+
+    rerender(<NumericFormat decimalScale={2} fixedDecimalScale value={-0.004} />);
+    expect(input).toHaveValue('0.00');
+  });
+
   it('should allow decimal separator and thousand separator on suffix prefix', async () => {
     const { input, rerender } = await render(
       <NumericFormat

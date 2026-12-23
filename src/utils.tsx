@@ -213,7 +213,9 @@ export function roundToPrecision(numStr: string, scale: number, fixedDecimalScal
   }
 
   const decimalPart = limitToScale(roundedDecimalParts[1] || '', scale, fixedDecimalScale);
-  const negation = hasNegation ? '-' : '';
+  // a negative number that rounds to zero, like -0.11 with scale 0, should not show as -0
+  const roundedToZero = afterDecimal.length > scale && !/[1-9]/.test(intPart + decimalPart);
+  const negation = hasNegation && !roundedToZero ? '-' : '';
   const decimalSeparator = shouldHaveDecimalSeparator ? '.' : '';
   return `${negation}${intPart}${decimalSeparator}${decimalPart}`;
 }
