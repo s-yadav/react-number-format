@@ -381,7 +381,9 @@ export default function NumberFormatBase<BaseType = InputAttributes>(
     // try to correct after selection has updated by browser
     // this case is required when user clicks on some position while a text is selected on input
     requestAnimationFrame(() => {
-      correctCaretPositionIfRequired();
+      if (focusedElm.current === el && el.isConnected) {
+        correctCaretPositionIfRequired();
+      }
     });
 
     onMouseUp(e);

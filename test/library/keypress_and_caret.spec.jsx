@@ -612,6 +612,46 @@ describe('Test keypress and caret position changes', () => {
   });
 
   describe('Test click / focus on input', () => {
+    it.each([
+      ['NumericFormat', <NumericFormat prefix="$$" value="123" valueIsNumericString />],
+      ['PatternFormat', <PatternFormat format="$$###" value="123" valueIsNumericString />],
+    ])('does not refocus %s if focus moves before the mouseup frame', async (_name, format) => {
+      const { input, getByRole } = await render(
+        <>
+          {format}
+          <button>Next</button>
+        </>,
+      );
+      input.focus();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+
+      input.setSelectionRange(0, input.value.length);
+      fireEvent.mouseUp(input);
+      const next = getByRole('button', { name: 'Next' });
+      next.focus();
+      // Simulate the browser settling the selection after the mouseup event.
+      input.setSelectionRange(0, 0);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+
+      expect(next).toHaveFocus();
+    });
+
+    it('still corrects the caret after the mouseup frame while focused', async () => {
+      const { input } = await render(
+        <NumericFormat prefix="$$" value="123" valueIsNumericString />,
+      );
+      input.focus();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+
+      input.setSelectionRange(0, input.value.length);
+      fireEvent.mouseUp(input);
+      input.setSelectionRange(0, 0);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+
+      expect(input).toHaveFocus();
+      expect(input.selectionStart).toEqual(2);
+    });
+
     it('should always keep caret on typable area when we click on the input', async () => {
       const { input, user } = await render(
         <PatternFormat format="+1 (###) ### # ## US" value="+1 (123) 456 7 89 US" />,
