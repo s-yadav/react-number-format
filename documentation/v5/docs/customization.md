@@ -53,9 +53,9 @@ Apart from this prop some key handling are required depending on use case which 
 
 ## Examples
 
-To give an example a basic implementation of number formatting if we have simple use case to format number without decimals and negative number support.
-
 ### Intl.NumberFormat based formatting
+
+This example supports **non-negative integers only**. By default, `NumberFormatBase` uses a `removeFormatting` function that keeps only the digits `0` through `9`. If you change `maximumFractionDigits` to `2` without changing `removeFormatting`, it reads `$1.00` as `"100"`.
 
 ```js
 import { NumberFormatBase } from 'react-number-format';
@@ -85,6 +85,14 @@ function MyCustomNumberFormat(props) {
       sandbox="allow-forms allow-modals allow-popups allow-presentation allow-same-origin allow-scripts"
     ></iframe>
 </details>
+
+For US dollar amounts with cents, [NumericFormat](./numeric_format.md) handles both formatting and parsing.
+
+```jsx
+import { NumericFormat } from 'react-number-format';
+
+<NumericFormat prefix="$" thousandSeparator="," decimalScale={2} fixedDecimalScale />;
+```
 
 Another example of card expiry field.
 
