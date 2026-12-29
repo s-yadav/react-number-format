@@ -66,6 +66,7 @@ function MyCustomNumberFormat(props) {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: 'USD',
+      numberingSystem: 'latn',
       maximumFractionDigits: 0,
     }).format(numStr);
   };
@@ -73,6 +74,8 @@ function MyCustomNumberFormat(props) {
   return <NumberFormatBase {...props} format={format} />;
 }
 ```
+
+The default `removeFormatting` keeps only the digits `0` through `9`. If you switch to `ar-EG` and `EGP`, keep `numberingSystem: 'latn'` so typing `1` then `2` preserves both digits. To display localized digits, see the [custom numeral example](#custom-numeral-example).
 
 <details>
   <summary>
