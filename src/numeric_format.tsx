@@ -400,6 +400,22 @@ export function useNumericFormat<BaseType = InputAttributes>(
     return value;
   };
 
+  // A controlled floatValue cannot represent trailing decimal zeros typed by the user.
+  // Preserve those zeros only if the numeric prop still represents that exact input value.
+  const preserveTrailingZeros = (inputValue: string) => {
+    if (typeof value !== 'number' || inputValue.indexOf('.') === -1 || !inputValue.endsWith('0')) {
+      return;
+    }
+
+    let end = inputValue.length;
+    while (inputValue[end - 1] === '0') end--;
+    if (inputValue[end - 1] === '.') end--;
+    const trimmedValue = inputValue.slice(0, end);
+    if (trimmedValue === toNumericString(value)) {
+      return roundIncomingValueToPrecision(inputValue);
+    }
+  };
+
   const [{ numAsString, formattedValue }, _onValueChange] = useInternalValues(
     roundIncomingValueToPrecision(value),
     roundIncomingValueToPrecision(defaultValue),
@@ -407,6 +423,7 @@ export function useNumericFormat<BaseType = InputAttributes>(
     _format,
     _removeFormatting,
     onValueChange,
+    fixedDecimalScale ? undefined : preserveTrailingZeros,
   );
 
   const _onKeyDown: InputAttributes['onKeyDown'] = (e) => {

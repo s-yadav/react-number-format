@@ -472,8 +472,10 @@ export function useInternalValues(
   format: FormatInputValueFunction,
   removeFormatting: NumberFormatBaseProps['removeFormatting'],
   onValueChange: NumberFormatBaseProps['onValueChange'] = noop,
+  // eslint-disable-next-line no-unused-vars
+  preserveInputValue?: (inputValue: string) => string | number | null | undefined,
 ): [{ formattedValue: string; numAsString: string }, OnValueChange] {
-  type Values = { formattedValue: string; numAsString: string };
+  type Values = { formattedValue: string; numAsString: string; fromInput?: boolean };
 
   const getValues = usePersistentCallback(
     (value: string | number | null | undefined, valueIsNumericString: boolean) => {
@@ -502,6 +504,7 @@ export function useInternalValues(
       setValues({
         formattedValue: newValues.formattedValue,
         numAsString: newValues.value,
+        fromInput: Boolean(preserveInputValue && sourceInfo.source === SourceType.event),
       });
     }
 
@@ -517,11 +520,13 @@ export function useInternalValues(
     _valueIsNumericString = true;
   }
 
-  const newValues = getValues(_value, _valueIsNumericString);
+  const preservedValue = values.fromInput ? preserveInputValue?.(values.numAsString) : undefined;
+  const newValues = getValues(preservedValue ?? _value, _valueIsNumericString);
+  const fromInput = preservedValue !== undefined;
 
   useMemo(() => {
-    setValues(newValues);
-  }, [newValues.formattedValue]);
+    setValues({ ...newValues, fromInput });
+  }, [newValues.formattedValue, fromInput]);
 
   /**
    * When only a defaultValue is provided (value prop is nil), the initial formatted value is
