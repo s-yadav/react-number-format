@@ -4,13 +4,16 @@ import { render, simulateKeyInput, simulateBlurEvent } from '../test_util';
 
 function Input({
   valueOverride,
+  initialValue,
+  allowLeadingZeros,
+  allowNegative,
   decimalScale = 2,
   fixedDecimalScale = false,
   suffix = 'x',
   decimalSeparator = '.',
   onValueChange,
 }) {
-  const [values, setValues] = useState({});
+  const [values, setValues] = useState({ floatValue: initialValue });
   return (
     <NumericFormat
       value={valueOverride === undefined ? values.floatValue : valueOverride}
@@ -18,6 +21,8 @@ function Input({
       decimalSeparator={decimalSeparator}
       decimalScale={decimalScale}
       fixedDecimalScale={fixedDecimalScale}
+      allowLeadingZeros={allowLeadingZeros}
+      allowNegative={allowNegative}
       onValueChange={(next, sourceInfo) => {
         setValues(next);
         onValueChange?.(next, sourceInfo);
@@ -133,6 +138,169 @@ describe('NumericFormat controlled floating-point value', () => {
     expect(input).toHaveValue('-5.08x');
     await simulateKeyInput(user, input, '{Backspace}', 5);
     expect(input).toHaveValue('-5.0x');
+  });
+
+  it('preserves the decimal separator and caret after deleting the final fractional zero', async () => {
+    const onValueChange = vi.fn();
+    const { input, user } = await render(<Input initialValue={5} onValueChange={onValueChange} />);
+    await simulateKeyInput(user, input, '.0', 1);
+    expect(input).toHaveValue('5.0x');
+    onValueChange.mockClear();
+    await simulateKeyInput(user, input, '{Backspace}', 3);
+    expect(input).toHaveValue('5.x');
+    expect(input.selectionStart).toBe(2);
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange).toHaveBeenLastCalledWith(
+      { formattedValue: '5.x', value: '5.', floatValue: 5 },
+      expect.objectContaining({ source: 'event' }),
+    );
+    await simulateKeyInput(user, input, '8');
+    expect(input).toHaveValue('5.8x');
+  });
+
+  it('preserves negative zero while editing a controlled float', async () => {
+    const onValueChange = vi.fn();
+    const { input, user } = await render(<Input initialValue={0} onValueChange={onValueChange} />);
+    await simulateKeyInput(user, input, '.0', 1);
+    expect(input).toHaveValue('0.0x');
+    onValueChange.mockClear();
+    await simulateKeyInput(user, input, '-', 0);
+    expect(input).toHaveValue('-0.0x');
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange).toHaveBeenLastCalledWith(
+      { formattedValue: '-0.0x', value: '-0.0', floatValue: -0 },
+      expect.objectContaining({ source: 'event' }),
+    );
+  });
+
+  it('keeps the separator when toggling the sign of zero during editing', async () => {
+    const onValueChange = vi.fn();
+    const { input, user } = await render(<Input initialValue={0} onValueChange={onValueChange} />);
+    await simulateKeyInput(user, input, '.', 1);
+    expect(input).toHaveValue('0.x');
+    await simulateKeyInput(user, input, '-', 0);
+    expect(input).toHaveValue('-0.x');
+    expect(onValueChange).toHaveBeenCalledTimes(2);
+    expect(onValueChange).toHaveBeenLastCalledWith(
+      { formattedValue: '-0.x', value: '-0.', floatValue: -0 },
+      expect.objectContaining({ source: 'event' }),
+    );
+    await simulateKeyInput(user, input, '5', 3);
+    expect(input).toHaveValue('-0.5x');
+  });
+
+  it('preserves leading zeros while editing and on blur when permitted', async () => {
+    const onValueChange = vi.fn();
+    const { input, user } = await render(
+      <Input initialValue={0} allowLeadingZeros onValueChange={onValueChange} />,
+    );
+    await simulateKeyInput(user, input, '.0', 1);
+    expect(input).toHaveValue('0.0x');
+    onValueChange.mockClear();
+    await simulateKeyInput(user, input, '0', 0);
+    expect(input).toHaveValue('00.0x');
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange).toHaveBeenLastCalledWith(
+      { formattedValue: '00.0x', value: '00.0', floatValue: 0 },
+      expect.objectContaining({ source: 'event' }),
+    );
+    simulateBlurEvent(input);
+    expect(input).toHaveValue('00.0x');
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('cleans leading zeros on blur when allowLeadingZeros is false', async () => {
+    const { input, user } = await render(<Input initialValue={0} allowLeadingZeros={false} />);
+    await simulateKeyInput(user, input, '.0', 1);
+    await simulateKeyInput(user, input, '0', 0);
+    expect(input).toHaveValue('00.0x');
+    simulateBlurEvent(input);
+    expect(input).toHaveValue('0.0x');
+  });
+
+  it('preserves omitted integer digits with a decimal value and normalizes them on blur', async () => {
+    const { input, user } = await render(<Input />);
+    await simulateKeyInput(user, input, '.0', 0);
+    expect(input).toHaveValue('.0x');
+    await simulateKeyInput(user, input, '-', 0);
+    expect(input).toHaveValue('-.0x');
+    simulateBlurEvent(input);
+    expect(input).toHaveValue('-0.0x');
+  });
+
+  it('honors a change to allowNegative while a negative zero is displayed', async () => {
+    const { input, user, rerender } = await render(<Input initialValue={0} />);
+    await simulateKeyInput(user, input, '.0', 1);
+    await simulateKeyInput(user, input, '-', 0);
+    expect(input).toHaveValue('-0.0x');
+    rerender(<Input initialValue={0} allowNegative={false} />);
+    expect(input).toHaveValue('0x');
+  });
+
+  it('does not preserve different decimals that round to the same JavaScript number on a prop change', async () => {
+    const { input, user, rerender } = await render(
+      <Input initialValue={1} valueOverride={1} decimalScale={19} />,
+    );
+    await simulateKeyInput(user, input, '.0', 1);
+    expect(input).toHaveValue('1.0x');
+    await simulateKeyInput(user, input, '00000000000000010', 3);
+    expect(input).toHaveValue('1.000000000000000010x');
+    rerender(<Input initialValue={1} valueOverride={1} decimalScale={19} suffix="kg" />);
+    expect(input).toHaveValue('1kg');
+  });
+
+  it('does not reset a new edit just because preservation ended with an unchanged numeric prop', async () => {
+    const onValueChange = vi.fn();
+    const { input, user, rerender } = await render(
+      <NumericFormat value={5} suffix="x" decimalScale={2} onValueChange={onValueChange} />,
+    );
+    await simulateKeyInput(user, input, '.0', 1);
+    expect(input).toHaveValue('5.0x');
+    onValueChange.mockClear();
+    await simulateKeyInput(user, input, '8', 3);
+    expect(input).toHaveValue('5.08x');
+    expect(input.selectionStart).toBe(4);
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange).toHaveBeenCalledWith(
+      { formattedValue: '5.08x', value: '5.08', floatValue: 5.08 },
+      expect.objectContaining({ source: 'event' }),
+    );
+    rerender(<NumericFormat value={7} suffix="x" decimalScale={2} onValueChange={onValueChange} />);
+    expect(input).toHaveValue('7x');
+    expect(onValueChange).toHaveBeenLastCalledWith(
+      { formattedValue: '7x', value: '7', floatValue: 7 },
+      { event: undefined, source: 'prop' },
+    );
+  });
+
+  it('clears input provenance when an explicit controlled string shows the same decimal', async () => {
+    const { input, user, rerender } = await render(<Input initialValue={5} />);
+    await simulateKeyInput(user, input, '.0', 1);
+    expect(input).toHaveValue('5.0x');
+    rerender(<Input initialValue={5} valueOverride="5.0" />);
+    expect(input).toHaveValue('5.0x');
+    rerender(<Input initialValue={5} valueOverride={5} />);
+    expect(input).toHaveValue('5x');
+  });
+
+  it('preserves a localized decimal separator and caret when deleting the final zero', async () => {
+    const { input, user } = await render(<Input initialValue={5} decimalSeparator="," />);
+    await simulateKeyInput(user, input, ',0', 1);
+    expect(input).toHaveValue('5,0x');
+    await simulateKeyInput(user, input, '{Backspace}', 3);
+    expect(input).toHaveValue('5,x');
+    expect(input.selectionStart).toBe(2);
+    await simulateKeyInput(user, input, '8');
+    expect(input).toHaveValue('5,8x');
+  });
+
+  it('does not preserve an intermediate separator when decimalScale becomes zero', async () => {
+    const { input, user, rerender } = await render(<Input initialValue={5} />);
+    await simulateKeyInput(user, input, '.0', 1);
+    await simulateKeyInput(user, input, '{Backspace}', 3);
+    expect(input).toHaveValue('5.x');
+    rerender(<Input initialValue={5} decimalScale={0} />);
+    expect(input).toHaveValue('5x');
   });
 
   it('handles a localized separator and does not lose zero on blur', async () => {

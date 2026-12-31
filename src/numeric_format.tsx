@@ -401,17 +401,33 @@ export function useNumericFormat<BaseType = InputAttributes>(
   };
 
   // A controlled floatValue cannot represent trailing decimal zeros typed by the user.
-  // Preserve those zeros only if the numeric prop still represents that exact input value.
+  // Compare equivalent editable forms using exact decimal strings, not rounded JS numbers.
   const preserveTrailingZeros = (inputValue: string) => {
-    if (typeof value !== 'number' || inputValue.indexOf('.') === -1 || !inputValue.endsWith('0')) {
+    if (
+      typeof value !== 'number' ||
+      !inputValue.endsWith('0') ||
+      !/^-?\d*\.\d*$/.test(inputValue) ||
+      !/\d/.test(inputValue) ||
+      (!allowNegative && inputValue[0] === '-')
+    ) {
       return;
     }
 
-    let end = inputValue.length;
-    while (inputValue[end - 1] === '0') end--;
-    if (inputValue[end - 1] === '.') end--;
-    const trimmedValue = inputValue.slice(0, end);
-    if (trimmedValue === toNumericString(value)) {
+    const normalizeDecimal = (numStr: string) => {
+      const { beforeDecimal, afterDecimal, hasNegation } = splitDecimal(numStr);
+      const integer = beforeDecimal.replace(/^0+/, '') || '0';
+      let fractionEnd = afterDecimal.length;
+      while (afterDecimal[fractionEnd - 1] === '0') fractionEnd--;
+      const fraction = afterDecimal.slice(0, fractionEnd);
+      const negation = hasNegation && (integer !== '0' || fraction) ? '-' : '';
+      return negation + integer + (fraction ? '.' + fraction : '');
+    };
+
+    const numericValue = toNumericString(value);
+    if (
+      inputValue !== numericValue &&
+      normalizeDecimal(inputValue) === normalizeDecimal(numericValue)
+    ) {
       return roundIncomingValueToPrecision(inputValue);
     }
   };
@@ -424,6 +440,7 @@ export function useNumericFormat<BaseType = InputAttributes>(
     _removeFormatting,
     onValueChange,
     fixedDecimalScale ? undefined : preserveTrailingZeros,
+    !fixedDecimalScale && typeof value === 'number' ? value : undefined,
   );
 
   const _onKeyDown: InputAttributes['onKeyDown'] = (e) => {
