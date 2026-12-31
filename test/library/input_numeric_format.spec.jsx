@@ -59,6 +59,137 @@ describe('Test NumberFormat as input with numeric format options', () => {
     expect(input).toHaveValue('-$123.55');
   });
 
+  it('keeps the Unicode minus sign in the numeric value when pasting a localized number', async () => {
+    const onValueChange = vi.fn();
+    const { input, user } = await render(
+      <NumericFormat
+        thousandSeparator={'\u00a0'}
+        decimalSeparator=","
+        onValueChange={onValueChange}
+      />,
+    );
+
+    // Intl.NumberFormat('fi-FI').format(-1234.56) uses U+2212 and a non-breaking space.
+    await simulatePaste(user, input, '\u22121\u00a0234,56');
+    expect(input).toHaveValue('-1\u00a0234,56');
+    expect(onValueChange.mock.lastCall[0]).toMatchObject({
+      value: '-1234.56',
+      floatValue: -1234.56,
+    });
+  });
+
+  it.each([
+    ['\u2212100', {}, '-100'],
+    ['\u2212$100', { prefix: '$' }, '-$100'],
+    ['$\u2212100', { prefix: '$' }, '-$100'],
+    ['\u200e\u2212100', {}, '-100'],
+    ['1\u2212234', { thousandSeparator: '\u2212' }, '1\u2212234'],
+    ['100\u2212', { suffix: '\u2212' }, '100\u2212'],
+    ['\u2212100', { allowNegative: false }, '100'],
+    ['\u2212100', { prefix: '\u2212' }, '\u2212100'],
+    ['\u22125', { decimalSeparator: '\u2212' }, '\u22125'],
+    ['-\u2212100', {}, '100'],
+    ['\u2212Rs. 100', { prefix: 'Rs. ', allowNegative: false }, 'Rs. 100'],
+  ])('handles a pasted Unicode minus in %s with %j', async (text, props, expected) => {
+    const { input, user } = await render(<NumericFormat {...props} />);
+    await simulatePaste(user, input, text);
+    expect(input).toHaveValue(expected);
+  });
+
+  it.each([
+    ['1234', { thousandSeparator: ' \u2212 ' }, 1234],
+    ['12 \u2212 34', { decimalSeparator: ' \u2212 ' }, 12.34],
+    ['12\u221234', { allowedDecimalSeparators: ['\u2212'] }, 1234],
+  ])('respects a configured separator in %s with %j', async (text, props, expected) => {
+    const isAllowed = vi.fn(() => false);
+    const { input, user } = await render(<NumericFormat {...props} isAllowed={isAllowed} />);
+
+    await simulatePaste(user, input, text);
+    expect(isAllowed.mock.lastCall[0].floatValue).toBe(expected);
+  });
+
+  it.each(['\u2212$12', '$\u221212'])(
+    'keeps the caret before the fixed decimals after pasting %s',
+    async (text) => {
+      const { input, user } = await render(
+        <NumericFormat prefix="$" decimalScale={2} fixedDecimalScale />,
+      );
+
+      await simulatePaste(user, input, text);
+      expect(input).toHaveValue('-$12.00');
+      expect(input.selectionStart).toBe(4);
+      await user.keyboard('9');
+      expect(input).toHaveValue('-$129.00');
+    },
+  );
+
+  it('does not treat an alternative decimal separator as part of the prefix', async () => {
+    const { input, user } = await render(
+      <NumericFormat prefix="1," decimalSeparator="," thousandSeparator="." />,
+    );
+
+    await simulatePaste(user, input, '1.111');
+    expect(input.selectionStart).toBe(7);
+    await user.keyboard('9');
+    expect(input).toHaveValue('1,11.119');
+  });
+
+  it.each([
+    ['\u221212.00 US-Dollar', '-12.00'],
+    ['-12.00 US-Dollar', '-12.00'],
+    ['12.00 US-Dollar', '12.00'],
+    ['12.34 St.-Helena-Pfund', '12.34'],
+    ['12 Pọ́n-ùn ti Orilẹ̀-èdè Gẹ̀ẹ́sì', '12'],
+    ['\u221212 Etelä-Korean wonia', '-12'],
+  ])('does not count a hyphen in a currency name as a sign in %s', async (text, expected) => {
+    const { input, user } = await render(<NumericFormat />);
+    await simulatePaste(user, input, text);
+    expect(input).toHaveValue(expected);
+  });
+
+  it.each([
+    ['\u221212.00 US-Dollar', '-12.00Dollar'],
+    ['12.00 US-Dollar', '12.00Dollar'],
+  ])('does not count the hyphen right before a matching suffix in %s', async (text, expected) => {
+    const { input, user } = await render(<NumericFormat suffix="Dollar" />);
+    await simulatePaste(user, input, text);
+    expect(input).toHaveValue(expected);
+  });
+
+  it.each([
+    ['CHF 12.\u2212', { prefix: 'CHF ' }, 'CHF 12.00'],
+    ['-CHF 12.\u2212', { prefix: 'CHF ' }, '-CHF 12.00'],
+    ['12,\u2212 €', { decimalSeparator: ',', suffix: ' €' }, '12,00 €'],
+    ['₹1,234/\u2212', { prefix: '₹', thousandSeparator: true }, '₹1,234.00'],
+    ['12.- US-Dollar', { suffix: 'Dollar' }, '12.00Dollar'],
+    ['\u221212.\u2212 US-Dollar', {}, '-12.00'],
+    ['12.--', {}, '12.00'],
+    ['₹1,234\u00a0/\u2212', { prefix: '₹', thousandSeparator: true }, '₹1,234.00'],
+    ['CHF 12. \u2212', { prefix: 'CHF ' }, 'CHF 12.00'],
+  ])('does not count a dash instead of cents as a sign in %s', async (text, props, expected) => {
+    const { input, user } = await render(
+      <NumericFormat {...props} decimalScale={2} fixedDecimalScale />,
+    );
+    await simulatePaste(user, input, text);
+    expect(input).toHaveValue(expected);
+  });
+
+  it.each([
+    [4, 6, '25.\u2212', 'CHF 25.50'],
+    [0, 9, 'CHF 12.\u2212', 'CHF 12.00'],
+  ])(
+    'keeps the sign when replacing positions %i through %i with %s',
+    async (start, end, text, expected) => {
+      const { input, user } = await render(
+        <NumericFormat defaultValue={12.5} prefix="CHF " decimalScale={2} fixedDecimalScale />,
+      );
+      await user.click(input);
+      input.setSelectionRange(start, end);
+      await user.paste(text);
+      expect(input).toHaveValue(expected);
+    },
+  );
+
   it('removes negation when double negation is done', async () => {
     const { input, user, rerender } = await render(
       <NumericFormat thousandSeparator={true} prefix={'$'} value={-2456981.89} />,
