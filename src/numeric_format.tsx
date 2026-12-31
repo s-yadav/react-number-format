@@ -96,24 +96,47 @@ function getSeparators<BaseType = InputAttributes>(props: NumericFormatProps<Bas
   };
 }
 
-function handleNegation(value: string = '', allowNegative: boolean) {
-  const negationRegex = new RegExp('(-)');
-  const doubleNegationRegex = new RegExp('(-)(.)*(-)');
+const unicodeMinus = '\u2212';
 
-  // Check number has '-' value
-  const hasNegation = negationRegex.test(value);
+// A configured separator or affix takes precedence over interpreting U+2212 as a sign.
+function canNormalizeMinusSign<BaseType = InputAttributes>(props: NumericFormatProps<BaseType>) {
+  const { prefix, suffix, thousandSeparator, decimalSeparator, allowedDecimalSeparators } = props;
 
-  // Check number has 2 or more '-' values
-  const removeNegation = doubleNegationRegex.test(value);
+  return (
+    !prefix?.includes(unicodeMinus) &&
+    !suffix?.includes(unicodeMinus) &&
+    !decimalSeparator?.includes(unicodeMinus) &&
+    !allowedDecimalSeparators?.includes(unicodeMinus) &&
+    !(typeof thousandSeparator === 'string' && thousandSeparator.includes(unicodeMinus))
+  );
+}
 
-  //remove negation
-  value = value.replace(/-/g, '');
+function handleNegation(
+  value: string,
+  allowNegative: boolean,
+  firstSuffixChar: string,
+  typedMinusIndex: number,
+) {
+  if (!value.includes('-')) return value;
 
-  if (hasNegation && !removeNegation && allowNegative) {
-    value = '-' + value;
-  }
+  // A hyphen between letters in a pasted currency name (e.g. US-Dollar) is not a sign.
+  const isCasedLetter = (char: string) => char.toLowerCase() !== char.toUpperCase();
+  let signs = 0;
+  value = value.replace(/-/g, (_, index) => {
+    // The preceding letter can carry a combining mark or end an abbreviation (St.-Helena).
+    const previous = value.charAt(index - 1);
+    const left = /[.\u0300-\u036f]/.test(previous) ? value.charAt(index - 2) : previous;
+    if (
+      index === typedMinusIndex ||
+      !isCasedLetter(left) ||
+      !isCasedLetter(value.charAt(index + 1) || firstSuffixChar)
+    ) {
+      signs++;
+    }
+    return '';
+  });
 
-  return value;
+  return signs === 1 && allowNegative ? '-' + value : value;
 }
 
 function getNumberRegex(decimalSeparator: string, global: boolean) {
@@ -163,6 +186,12 @@ export function removeFormatting<BaseType = InputAttributes>(
     value = value.substring(0, start) + separator + value.substring(start + 1, value.length);
   }
 
+  // Intl.NumberFormat can emit U+2212, including after a currency symbol or a direction mark.
+  const hasUnicodeMinus = value.includes(unicodeMinus) && canNormalizeMinusSign(props);
+  if (hasUnicodeMinus) {
+    value = value.replace(/\u2212/g, '-');
+  }
+
   const stripNegation = (value: string, start: number, end: number) => {
     /**
      * if prefix starts with - we don't allow negative number to avoid confusion
@@ -210,12 +239,12 @@ export function removeFormatting<BaseType = InputAttributes>(
 
   // if only prefix and suffix part is updated reset the value to last value
   // if the changed range is from suffix in the updated value, and the the suffix starts with the same characters, allow the change
-  const updatedSuffixPart = value.substring(start, end);
+  const inserted = value.substring(start, end);
   if (
     value.length &&
     lastValue.length &&
     (fromStart > lastValue.length - suffix.length || fromEnd < prefix.length) &&
-    !(updatedSuffixPart && suffix.startsWith(updatedSuffixPart))
+    !(inserted && suffix.startsWith(inserted))
   ) {
     value = lastValue;
   }
@@ -249,10 +278,28 @@ export function removeFormatting<BaseType = InputAttributes>(
   // if the suffix is removed from start
   else if (end > value.length - suffix.length) endIndex = end;
 
+  // The suffix can start mid-word, e.g. suffix="Dollar" when pasting "US-Dollar".
+  const firstSuffixChar = value.charAt(endIndex);
   value = value.substring(0, endIndex);
 
-  // add the negation back and handle for double negation
-  value = handleNegation(hasNegation ? `-${value}` : value, allowNegative);
+  // A pasted price can use a dash instead of cents (CHF 12.−, 12,− €, or ₹12/-).
+  // Pasting over the same integer can look like replacing just the cents with U+2212.
+  const replacesCents = hasUnicodeMinus && !charIsNumber(value[end]);
+  if (replacesCents || (inserted.includes('-') && charIsNumber(inserted))) {
+    // Ignore any old decimals left beyond the selection when checking the pasted price.
+    const price = value.substring(0, end);
+    value = price.replace(/(\d\s*[.,/]\s*)-+([^-\d]\D*)?$/, '$1$2') + value.substring(end);
+  }
+
+  // A minus entered on its own can sit between letters from the separator and suffix.
+  // Restoring the leading sign leaves only the removed prefix to account for.
+  const typedMinusIndex = inserted === '-' ? to.start - startIndex : -1;
+  value = handleNegation(
+    hasNegation ? `-${value}` : value,
+    allowNegative,
+    firstSuffixChar,
+    typedMinusIndex,
+  );
 
   // remove non numeric characters
   value = (value.match(getNumberRegex(decimalSeparator, true)) || []).join('');
@@ -523,6 +570,10 @@ export function useNumericFormat<BaseType = InputAttributes>(
   }) => {
     const curChar = currentValue[currentValueIndex];
     const newChar = formattedValue[formattedValueIndex];
+
+    if (curChar === unicodeMinus && newChar === '-' && canNormalizeMinusSign(props)) {
+      return true;
+    }
 
     /**
      * NOTE: as thousand separator and allowedDecimalSeparators can be same, we need to check on

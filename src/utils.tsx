@@ -353,13 +353,39 @@ export function getCaretPosition(
    */
   isCharacterSame: IsCharacterSame = defaultIsCharacterSame,
 ) {
+  const isSameAt = (currentValueIndex: number, formattedValueIndex: number) =>
+    isCharacterSame({
+      currentValue: curValue,
+      lastValue: lastFormattedValue,
+      formattedValue: newFormattedValue,
+      currentValueIndex,
+      formattedValueIndex,
+    });
+
   /**
    * if something got inserted on empty value, add the formatted character before the current value,
    * This is to avoid the case where typed character is present on format characters
    */
   const firstAllowedPosition = boundary.findIndex((b) => b);
   const prefixFormat = newFormattedValue.slice(0, firstAllowedPosition);
-  if (!lastFormattedValue && !curValue.startsWith(prefixFormat)) {
+  // The input may already contain the prefix with a Unicode minus on either side.
+  // Keep the rest literal: a digit or decimal separator can also occur in the prefix.
+  const hasPrefix = () => {
+    if (curValue.startsWith(prefixFormat)) return true;
+    if (prefixFormat[0] !== '-') return false;
+
+    const minusIndex = curValue.indexOf('\u2212');
+    if (minusIndex === -1 || !isSameAt(minusIndex, 0)) return false;
+
+    const prefix = prefixFormat.slice(1);
+    const beforeMinus = curValue.slice(0, minusIndex);
+    return (
+      beforeMinus === prefix ||
+      (!charIsNumber(beforeMinus) && curValue.startsWith(prefix, minusIndex + 1))
+    );
+  };
+
+  if (!lastFormattedValue && !hasPrefix()) {
     lastFormattedValue = prefixFormat;
     curValue = prefixFormat + curValue;
     curCaretPos = curCaretPos + prefixFormat.length;
@@ -375,15 +401,7 @@ export function getCaretPosition(
   for (let i = 0; i < curValLn; i++) {
     indexMap[i] = -1;
     for (let j = 0, jLn = formattedValueLn; j < jLn; j++) {
-      const isCharSame = isCharacterSame({
-        currentValue: curValue,
-        lastValue: lastFormattedValue,
-        formattedValue: newFormattedValue,
-        currentValueIndex: i,
-        formattedValueIndex: j,
-      });
-
-      if (isCharSame && addedIndexMap[j] !== true) {
+      if (isSameAt(i, j) && addedIndexMap[j] !== true) {
         indexMap[i] = j;
         addedIndexMap[j] = true;
         break;
