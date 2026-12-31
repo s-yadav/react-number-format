@@ -111,7 +111,12 @@ function canNormalizeMinusSign<BaseType = InputAttributes>(props: NumericFormatP
   );
 }
 
-function handleNegation(value: string, allowNegative: boolean, firstSuffixChar: string) {
+function handleNegation(
+  value: string,
+  allowNegative: boolean,
+  firstSuffixChar: string,
+  typedMinusIndex: number,
+) {
   if (!value.includes('-')) return value;
 
   // A hyphen between letters in a pasted currency name (e.g. US-Dollar) is not a sign.
@@ -121,7 +126,11 @@ function handleNegation(value: string, allowNegative: boolean, firstSuffixChar: 
     // The preceding letter can carry a combining mark or end an abbreviation (St.-Helena).
     const previous = value.charAt(index - 1);
     const left = /[.\u0300-\u036f]/.test(previous) ? value.charAt(index - 2) : previous;
-    if (!isCasedLetter(left) || !isCasedLetter(value.charAt(index + 1) || firstSuffixChar)) {
+    if (
+      index === typedMinusIndex ||
+      !isCasedLetter(left) ||
+      !isCasedLetter(value.charAt(index + 1) || firstSuffixChar)
+    ) {
       signs++;
     }
     return '';
@@ -282,8 +291,15 @@ export function removeFormatting<BaseType = InputAttributes>(
     value = price.replace(/(\d\s*[.,/]\s*)-+([^-\d]\D*)?$/, '$1$2') + value.substring(end);
   }
 
-  // add the negation back and handle for double negation
-  value = handleNegation(hasNegation ? `-${value}` : value, allowNegative, firstSuffixChar);
+  // A minus entered on its own can sit between letters from the separator and suffix.
+  // Restoring the leading sign leaves only the removed prefix to account for.
+  const typedMinusIndex = inserted === '-' ? to.start - startIndex : -1;
+  value = handleNegation(
+    hasNegation ? `-${value}` : value,
+    allowNegative,
+    firstSuffixChar,
+    typedMinusIndex,
+  );
 
   // remove non numeric characters
   value = (value.match(getNumberRegex(decimalSeparator, true)) || []).join('');

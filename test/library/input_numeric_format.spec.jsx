@@ -221,6 +221,34 @@ describe('Test NumberFormat as input with numeric format options', () => {
     expect(input).toHaveValue('$2,456,981.89');
   });
 
+  it('toggles negation when typing a minus between a letter separator and suffix', async () => {
+    const { input, user } = await render(
+      <NumericFormat defaultValue="12." decimalSeparator="a" suffix="b" />,
+    );
+    expect(input).toHaveValue('12ab');
+
+    await simulateKeyInput(user, input, '-', 3);
+    expect(input).toHaveValue('-12ab');
+
+    await simulateKeyInput(user, input, '\u2212', 4);
+    expect(input).toHaveValue('12ab');
+  });
+
+  it('keeps a minus replacing digits between letter separators with a prefix', async () => {
+    const { input, user } = await render(
+      <NumericFormat
+        defaultValue={1234.56}
+        prefix="EUR "
+        thousandSeparator="t"
+        decimalSeparator="d"
+      />,
+    );
+    expect(input).toHaveValue('EUR 1t234d56');
+
+    await simulateKeyInput(user, input, '-', 6, 9);
+    expect(input).toHaveValue('-EUR 1d56');
+  });
+
   it('should support custom thousand separator', async () => {
     const { input, rerender, user } = await render(
       <NumericFormat thousandSeparator={'.'} decimalSeparator={','} prefix={'$'} />,
