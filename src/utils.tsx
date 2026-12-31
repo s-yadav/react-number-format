@@ -501,9 +501,15 @@ export function useInternalValues(
   });
 
   const _onValueChange: typeof onValueChange = usePersistentCallback((newValues, sourceInfo) => {
-    if (newValues.formattedValue !== values.formattedValue) {
+    // A useNumericFormat consumer can wrap its formatter (e.g. custom numerals).
+    // Keep this hook's own formatted value for synchronization and as the input
+    // to the wrapped formatter. Forward the actual display value to the caller.
+    const formattedValue = preserveInputValue
+      ? format(newValues.value)
+      : newValues.formattedValue;
+    if (formattedValue !== values.formattedValue) {
       setValues({
-        formattedValue: newValues.formattedValue,
+        formattedValue,
         numAsString: newValues.value,
         fromInput: Boolean(preserveInputValue && sourceInfo.source === SourceType.event),
       });
