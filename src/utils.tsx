@@ -472,8 +472,11 @@ export function useInternalValues(
   format: FormatInputValueFunction,
   removeFormatting: NumberFormatBaseProps['removeFormatting'],
   onValueChange: NumberFormatBaseProps['onValueChange'] = noop,
+  // eslint-disable-next-line no-unused-vars
+  preserveInputValue?: (inputValue: string) => string | number | null | undefined,
+  numericPropValue?: number,
 ): [{ formattedValue: string; numAsString: string }, OnValueChange] {
-  type Values = { formattedValue: string; numAsString: string };
+  type Values = { formattedValue: string; numAsString: string; fromInput?: boolean };
 
   const getValues = usePersistentCallback(
     (value: string | number | null | undefined, valueIsNumericString: boolean) => {
@@ -498,10 +501,17 @@ export function useInternalValues(
   });
 
   const _onValueChange: typeof onValueChange = usePersistentCallback((newValues, sourceInfo) => {
-    if (newValues.formattedValue !== values.formattedValue) {
+    // A useNumericFormat consumer can wrap its formatter (e.g. custom numerals).
+    // Keep this hook's own formatted value for synchronization and as the input
+    // to the wrapped formatter. Forward the actual display value to the caller.
+    const formattedValue = preserveInputValue
+      ? format(newValues.value)
+      : newValues.formattedValue;
+    if (formattedValue !== values.formattedValue) {
       setValues({
-        formattedValue: newValues.formattedValue,
+        formattedValue,
         numAsString: newValues.value,
+        fromInput: Boolean(preserveInputValue && sourceInfo.source === SourceType.event),
       });
     }
 
@@ -517,11 +527,24 @@ export function useInternalValues(
     _valueIsNumericString = true;
   }
 
-  const newValues = getValues(_value, _valueIsNumericString);
+  const incomingValues = getValues(_value, _valueIsNumericString);
+  const preservedValue = values.fromInput ? preserveInputValue?.(values.numAsString) : undefined;
+  const fromInput = preservedValue !== undefined;
+  const newValues = fromInput ? getValues(preservedValue, true) : incomingValues;
+  const shouldReformatInput =
+    Boolean(values.fromInput) && format(values.numAsString) !== values.formattedValue;
 
+  // Synchronize when the incoming prop or formatting changes, not merely because a new
+  // input event begins or ends a preserved decimal form. The event already updated values.
   useMemo(() => {
-    setValues(newValues);
-  }, [newValues.formattedValue]);
+    setValues({ ...newValues, fromInput });
+  }, [
+    incomingValues.formattedValue,
+    // Both signed zeros have the same canonical numeric string.
+    numericPropValue === 0 ? 0 : numericPropValue,
+    Boolean(preserveInputValue),
+    shouldReformatInput,
+  ]);
 
   /**
    * When only a defaultValue is provided (value prop is nil), the initial formatted value is

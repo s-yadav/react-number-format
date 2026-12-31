@@ -400,6 +400,38 @@ export function useNumericFormat<BaseType = InputAttributes>(
     return value;
   };
 
+  // A controlled floatValue cannot represent trailing decimal zeros typed by the user.
+  // Compare equivalent editable forms using exact decimal strings, not rounded JS numbers.
+  const preserveTrailingZeros = (inputValue: string) => {
+    if (
+      typeof value !== 'number' ||
+      !inputValue.endsWith('0') ||
+      !/^-?\d*\.\d*$/.test(inputValue) ||
+      !/\d/.test(inputValue) ||
+      (!allowNegative && inputValue[0] === '-')
+    ) {
+      return;
+    }
+
+    const normalizeDecimal = (numStr: string) => {
+      const { beforeDecimal, afterDecimal, hasNegation } = splitDecimal(numStr);
+      const integer = beforeDecimal.replace(/^0+/, '') || '0';
+      let fractionEnd = afterDecimal.length;
+      while (afterDecimal[fractionEnd - 1] === '0') fractionEnd--;
+      const fraction = afterDecimal.slice(0, fractionEnd);
+      const negation = hasNegation && (integer !== '0' || fraction) ? '-' : '';
+      return negation + integer + (fraction ? '.' + fraction : '');
+    };
+
+    const numericValue = toNumericString(value);
+    if (
+      inputValue !== numericValue &&
+      normalizeDecimal(inputValue) === normalizeDecimal(numericValue)
+    ) {
+      return roundIncomingValueToPrecision(inputValue);
+    }
+  };
+
   const [{ numAsString, formattedValue }, _onValueChange] = useInternalValues(
     roundIncomingValueToPrecision(value),
     roundIncomingValueToPrecision(defaultValue),
@@ -407,6 +439,8 @@ export function useNumericFormat<BaseType = InputAttributes>(
     _format,
     _removeFormatting,
     onValueChange,
+    fixedDecimalScale ? undefined : preserveTrailingZeros,
+    !fixedDecimalScale && typeof value === 'number' ? value : undefined,
   );
 
   const _onKeyDown: InputAttributes['onKeyDown'] = (e) => {
