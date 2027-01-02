@@ -196,8 +196,8 @@ export function roundToPrecision(numStr: string, scale: number, fixedDecimalScal
   const roundedDecimalParts = floatValueStr.split('.');
   let intPart = beforeDecimal;
 
-  // if we have cary over from rounding decimal part, add that on before decimal
-  if (beforeDecimal && Number(roundedDecimalParts[0])) {
+  // Keep the carry even when the input starts with the decimal separator.
+  if (Number(roundedDecimalParts[0])) {
     intPart = beforeDecimal
       .split('')
       .reverse()
