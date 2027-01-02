@@ -33,11 +33,14 @@ describe('When fixedDecimalScale = false', () => {
         { arguments: { numStr: '0.03', scale: 3, fixedDecimalScale: false }, expected: '0.03' },
         { arguments: { numStr: '0.09', scale: 0, fixedDecimalScale: false }, expected: '0' },
         { arguments: { numStr: '0.9', scale: 0, fixedDecimalScale: false }, expected: '1' },
+        { arguments: { numStr: '.9', scale: 0, fixedDecimalScale: false }, expected: '1' },
+        { arguments: { numStr: '.25', scale: 2, fixedDecimalScale: false }, expected: '.25' },
       ],
     },
     {
       label: 'negative floats',
       cases: [
+        { arguments: { numStr: '-.999', scale: 2, fixedDecimalScale: false }, expected: '-1.00' },
         {
           arguments: { numStr: '-0.0304000', scale: 3, fixedDecimalScale: false },
           expected: '-0.030',
@@ -78,6 +81,7 @@ describe('When fixedDecimalScale = true', () => {
     {
       label: 'positive floats',
       cases: [
+        { arguments: { numStr: '.999', scale: 2, fixedDecimalScale: true }, expected: '1.00' },
         {
           arguments: { numStr: '0.0304000', scale: 3, fixedDecimalScale: true },
           expected: '0.030',
